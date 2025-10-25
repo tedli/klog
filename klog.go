@@ -99,6 +99,7 @@ import (
 	"io"
 	stdLog "log"
 	"math"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -406,6 +407,22 @@ func (t *traceLocation) Set(value string) error {
 
 var logging loggingT
 var commandLine flag.FlagSet
+
+func Verbosity(writer http.ResponseWriter, request *http.Request) {
+	rawLevel := request.URL.Query().Get("level")
+	level, err := strconv.Atoi(rawLevel)
+	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if err != nil {
+		writer.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprintf(writer, "{\"error\":\"%s\"}", err)
+		return
+	}
+	logging.verbosity.set(Level(level))
+	writer.WriteHeader(http.StatusOK)
+	_, _ = fmt.Fprintf(writer, "{\"level\":\"%s\"}", logging.verbosity)
+}
+
+var _ http.HandlerFunc = Verbosity
 
 // init sets up the defaults and creates command line flags.
 func init() {
