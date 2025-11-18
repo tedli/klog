@@ -423,21 +423,42 @@ func (t *traceLocation) Set(value string) error {
 var logging loggingT
 var commandLine flag.FlagSet
 
-func Verbosity(writer http.ResponseWriter, request *http.Request) {
-	rawLevel := request.URL.Query().Get("level")
-	level, err := strconv.Atoi(rawLevel)
+func Configure(writer http.ResponseWriter, request *http.Request) {
 	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	if err != nil {
-		writer.WriteHeader(http.StatusBadRequest)
-		_, _ = fmt.Fprintf(writer, "{\"error\":\"%s\"}", err)
-		return
+	if request.Method == http.MethodGet {
+		writer.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(writer, "{\"level\":\"%s\",\"vmodule\":\"%s\"}",
+			&logging.verbosity, &logging.vmodule)
+	} else if request.Method == http.MethodPut {
+		query := request.URL.Query()
+		if query.Has("vmodule") {
+			vmodule := query.Get("vmodule")
+			if err := logging.vmodule.Set(vmodule); err != nil {
+				writer.WriteHeader(http.StatusBadRequest)
+				_, _ = fmt.Fprintf(writer, "{\"error\":\"%s\"}", err)
+				return
+			}
+		}
+		if query.Has("level") {
+			level := query.Get("level")
+			if verbosity, err := strconv.Atoi(level); err != nil {
+				writer.WriteHeader(http.StatusBadRequest)
+				_, _ = fmt.Fprintf(writer, "{\"error\":\"%s\"}", err)
+				return
+			} else {
+				logging.verbosity.set(Level(verbosity))
+			}
+		}
+		writer.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintf(writer, "{\"level\":\"%s\",\"vmodule\":\"%s\"}",
+			&logging.verbosity, &logging.vmodule)
+	} else {
+		writer.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = fmt.Fprintf(writer, "{\"error\":\"only GET and PUT methods are supported\"}")
 	}
-	logging.verbosity.set(Level(level))
-	writer.WriteHeader(http.StatusOK)
-	_, _ = fmt.Fprintf(writer, "{\"level\":\"%s\"}", logging.verbosity)
 }
 
-var _ http.HandlerFunc = Verbosity
+var _ http.HandlerFunc = Configure
 
 // init sets up the defaults and creates command line flags.
 func init() {
